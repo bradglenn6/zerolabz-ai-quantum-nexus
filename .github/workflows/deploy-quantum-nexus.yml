@@ -1,4 +1,4 @@
-ï»¿name: Deploy Quantum Nexus + Sentinel Canary
+name: Deploy Quantum Nexus + Sentinel Canary
 
 on:
   push:
@@ -104,7 +104,7 @@ jobs:
             TRAFFIC_ARGS+=(--no-traffic)
             echo "is_initial=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Service does not exist yet â€” creating initial revision without --no-traffic."
+            echo "Service does not exist yet — creating initial revision without --no-traffic."
             echo "is_initial=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -126,6 +126,7 @@ jobs:
             --container=quantum-nexus \
               --image="${{ steps.nexus_image.outputs.ref }}" \
               --set-env-vars="PORT=3000,NODE_ENV=production" \
+              --set-secrets="NEXUS_GATEWAY_TOKEN=NEXUS_GATEWAY_TOKEN:latest" \
               --startup-probe="tcpSocket.port=3000,initialDelaySeconds=2,periodSeconds=5,failureThreshold=12,timeoutSeconds=3" \
               --cpu=1 --memory=1Gi
 
@@ -231,7 +232,7 @@ jobs:
       - name: Rollback to previous stable revision on failure
         if: failure() && steps.prev.outputs.revision != ''
         run: |
-          echo "Rollout failed â€” restoring 100% traffic to ${{ steps.prev.outputs.revision }}"
+          echo "Rollout failed — restoring 100% traffic to ${{ steps.prev.outputs.revision }}"
           gcloud run services update-traffic "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
