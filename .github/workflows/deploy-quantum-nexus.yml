@@ -1,4 +1,4 @@
-name: Deploy Quantum Nexus + Sentinel Canary
+﻿name: Deploy Quantum Nexus + Sentinel Canary
 
 on:
   push:
@@ -16,7 +16,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # Required for Workload Identity Federation
+  id-token: write
 
 env:
   PROJECT_ID: gen-lang-client-0973854052
@@ -32,6 +32,7 @@ jobs:
       canary_url: ${{ steps.deploy.outputs.canary_url }}
       revision_name: ${{ steps.deploy.outputs.revision_name }}
       tag: ${{ steps.meta.outputs.tag }}
+      is_initial: ${{ steps.deploy.outputs.is_initial }}
 
     steps:
       - name: Checkout repository
@@ -93,19 +94,27 @@ jobs:
           echo "ref=${SENTINEL_IMAGE}@${SENTINEL_DIGEST}" >> "$GITHUB_OUTPUT"
           echo "Pinned Sentinel Proxy: ${SENTINEL_IMAGE}@${SENTINEL_DIGEST}"
 
-      - name: Deploy new multi-container revision (--no-traffic)
+      - name: Deploy new multi-container revision
         id: deploy
         run: |
-          # sentinel-proxy owns public ingress on port 8080 and waits for
-          # quantum-nexus's port-3000 startup probe before receiving traffic.
+          TRAFFIC_ARGS=(--tag="${{ steps.meta.outputs.tag }}")
+          if gcloud run services describe "${SERVICE_NAME}" \
+            --project="${PROJECT_ID}" \
+            --region="${REGION}" >/dev/null 2>&1; then
+            TRAFFIC_ARGS+=(--no-traffic)
+            echo "is_initial=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Service does not exist yet — creating initial revision without --no-traffic."
+            echo "is_initial=true" >> "$GITHUB_OUTPUT"
+          fi
+
           gcloud run deploy "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
             --platform=managed \
             --allow-unauthenticated \
             --cpu-boost \
-            --no-traffic \
-            --tag="${{ steps.meta.outputs.tag }}" \
+            "${TRAFFIC_ARGS[@]}" \
             --container=sentinel-proxy \
               --image="${{ steps.sentinel_image.outputs.ref }}" \
               --port=8080 \
@@ -133,9 +142,16 @@ jobs:
             --region="${REGION}" \
             --format="value(status.traffic.filter(tag='${{ steps.meta.outputs.tag }}').url)")
 
+          if [[ -z "${URL}" ]]; then
+            URL=$(gcloud run services describe "${SERVICE_NAME}" \
+              --project="${PROJECT_ID}" \
+              --region="${REGION}" \
+              --format="value(status.url)")
+          fi
+
           echo "revision_name=${REV}" >> "$GITHUB_OUTPUT"
           echo "canary_url=${URL}" >> "$GITHUB_OUTPUT"
-          echo "Deployed tagged revision: ${REV} -> ${URL}"
+          echo "Deployed revision: ${REV} -> ${URL}"
 
       - name: Run smoke, auth & guardrail verification against canary URL
         run: |
@@ -166,7 +182,7 @@ jobs:
   canary-rollout:
     needs: build-and-canary
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.promote_100 != 'false' }}
+    if: ${{ github.event.inputs.promote_100 != 'false' && needs.build-and-canary.outputs.is_initial != 'true' }}
     environment: production
 
     steps:
