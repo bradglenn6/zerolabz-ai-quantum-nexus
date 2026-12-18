@@ -1,0 +1,6 @@
+{
+  "name": "ZeroLabz AI Quantum Nexus",
+  "description": "ZeroLabz AI chat interface and administrator dashboard with usage analytics, compatible with UniGas Quantum Nexus architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
