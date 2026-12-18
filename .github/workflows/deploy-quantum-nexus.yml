@@ -126,7 +126,7 @@ jobs:
             --container=quantum-nexus \
               --image="${{ steps.nexus_image.outputs.ref }}" \
               --set-env-vars="PORT=3000,NODE_ENV=production" \
-              --set-secrets="NEXUS_GATEWAY_TOKEN=NEXUS_GATEWAY_TOKEN:latest" \
+              --set-secrets="NEXUS_GATEWAY_TOKEN=NEXUS_GATEWAY_TOKEN:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest" \
               --startup-probe="tcpSocket.port=3000,initialDelaySeconds=2,periodSeconds=5,failureThreshold=12,timeoutSeconds=3" \
               --cpu=1 --memory=1Gi
 
