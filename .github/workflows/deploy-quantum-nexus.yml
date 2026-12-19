@@ -141,7 +141,7 @@ jobs:
           URL=$(gcloud run services describe "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
-            --format="value(status.traffic.filter(tag='${{ steps.meta.outputs.tag }}').url)")
+            --format="json" | jq -r --arg tag "${{ steps.meta.outputs.tag }}" '.status.traffic[]? | select(.tag == $tag) | .url' | head -n 1)
 
           if [[ -z "${URL}" ]]; then
             URL=$(gcloud run services describe "${SERVICE_NAME}" \
@@ -202,7 +202,7 @@ jobs:
           PREV_REV=$(gcloud run services describe "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
-            --format="value(status.traffic.filter(percent=100).revisionName)")
+            --format="json" | jq -r '.status.traffic[]? | select(.percent == 100) | .revisionName' | head -n 1)
           echo "revision=${PREV_REV}" >> "$GITHUB_OUTPUT"
           echo "Previous stable revision: ${PREV_REV}"
 
