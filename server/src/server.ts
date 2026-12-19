@@ -452,6 +452,81 @@ app.post<{ Body: ChatRequestBody }>(
   }
 );
 
+app.post<{
+  Body: {
+    model?: string;
+    messages?: Array<{ role?: string; content?: string }>;
+  };
+}>('/v1/chat/completions', async (request, reply) => {
+  const messages = Array.isArray(request.body?.messages) ? request.body.messages : [];
+  const revIdx = [...messages]
+    .reverse()
+    .findIndex((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.trim());
+
+  if (revIdx === -1) {
+    return reply.code(400).send({ error: 'messages must include at least one user message.' });
+  }
+
+  const lastUserIdx = messages.length - 1 - revIdx;
+  const prompt = messages[lastUserIdx].content!.trim();
+  const history = messages
+    .slice(0, lastUserIdx)
+    .filter(
+      (m) =>
+        (m?.role === 'user' || m?.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim()
+    )
+    .slice(-12)
+    .map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      content: m.content!.trim(),
+    }));
+
+  const upstream = await app.inject({
+    method: 'POST',
+    url: '/api/chat',
+    headers: {
+      'content-type': 'application/json',
+      ...(request.headers.authorization ? { authorization: request.headers.authorization } : {}),
+    },
+    payload: {
+      prompt,
+      history,
+      ...(request.body?.model ? { model: request.body.model } : {}),
+    },
+  });
+
+  let data: any;
+  try {
+    data = upstream.json();
+  } catch {
+    return reply.code(upstream.statusCode).send(upstream.body);
+  }
+
+  if (upstream.statusCode !== 200) {
+    return reply.code(upstream.statusCode).send(data);
+  }
+
+  const content =
+    data?.reply ?? data?.response ?? data?.text ?? data?.output ?? data?.content ?? JSON.stringify(data);
+
+  return reply.code(200).send({
+    id: `chatcmpl-${Date.now()}`,
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model: data?.model ?? request.body?.model ?? 'gemini-3.5-flash-lite',
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content },
+        finish_reason: 'stop',
+      },
+    ],
+    nexus: data,
+  });
+});
+
 app.get('/api/telemetry', async () => {
   const totalRequests = telemetryBuffer.length;
   const blockedRequests = telemetryBuffer.filter((e) => e.blocked).length;
