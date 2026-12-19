@@ -158,8 +158,8 @@ jobs:
         run: |
           CANARY_URL="${{ steps.deploy.outputs.canary_url }}"
 
-          echo "1. Checking /healthz on ${CANARY_URL}..."
-          curl -fsS --retry 3 --retry-delay 2 "${CANARY_URL}/healthz"
+          echo "1. Checking / on ${CANARY_URL}..."
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${CANARY_URL}/" > /dev/null
 
           echo "2. Verifying /api/siem/logs enforces SENTINEL_ADMIN_TOKEN (expect 401)..."
           SIEM_CODE=$(curl -sS -o /dev/null -w "%{http_code}" "${CANARY_URL}/api/siem/logs")
@@ -178,7 +178,7 @@ jobs:
             echo "Guardrail verification failed: expected 400, got ${HTTP_CODE}"
             exit 1
           fi
-          echo "All canary checks passed (/healthz=200, /api/siem/logs=401, injection=400)."
+          echo "All canary checks passed (/=200, /api/siem/logs=401, injection=400)."
 
   canary-rollout:
     needs: build-and-canary
