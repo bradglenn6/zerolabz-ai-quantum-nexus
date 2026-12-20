@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       sentinel_ref:
-        description: "sentinel-proxy tag (e.g. 027b94d) or sha256:... digest"
+        description: "sentinel-proxy tag (e.g. 63b7d76) or sha256:... digest"
         required: true
-        default: "027b94d"
+        default: "63b7d76"
       promote_100:
         description: "Automatically promote to 100% after smoke checks pass"
         type: boolean
@@ -44,7 +44,7 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           echo "sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "tag=canary-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "sentinel_ref=${{ github.event.inputs.sentinel_ref || '027b94d' }}" >> "$GITHUB_OUTPUT"
+          echo "sentinel_ref=${{ github.event.inputs.sentinel_ref || '63b7d76' }}" >> "$GITHUB_OUTPUT"
 
       - name: Authenticate to Google Cloud (WIF)
         uses: google-github-actions/auth@v2
