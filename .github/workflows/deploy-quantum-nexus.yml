@@ -1,4 +1,4 @@
-name: Deploy Quantum Nexus + Sentinel Canary
+﻿name: Deploy Quantum Nexus + Sentinel Canary
 
 on:
   push:
@@ -26,7 +26,7 @@ env:
   SENTINEL_IMAGE: us-west2-docker.pkg.dev/gen-lang-client-0973854052/zerolabz-apps/sentinel-proxy
 
 concurrency:
-  group: deploy-${{ env.PROJECT_ID }}-${{ env.SERVICE_NAME }}
+  group: deploy-gen-lang-client-0973854052-zerolabz-ai-quantum-nexus
   cancel-in-progress: false
 
 jobs:
