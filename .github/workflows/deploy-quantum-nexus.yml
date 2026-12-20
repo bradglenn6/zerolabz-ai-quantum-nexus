@@ -25,6 +25,10 @@ env:
   NEXUS_IMAGE: us-west2-docker.pkg.dev/gen-lang-client-0973854052/zerolabz-apps/zerolabz-ai-quantum-nexus
   SENTINEL_IMAGE: us-west2-docker.pkg.dev/gen-lang-client-0973854052/zerolabz-apps/sentinel-proxy
 
+concurrency:
+  group: deploy-${{ env.PROJECT_ID }}-${{ env.SERVICE_NAME }}
+  cancel-in-progress: false
+
 jobs:
   build-and-canary:
     runs-on: ubuntu-latest
@@ -104,7 +108,7 @@ jobs:
             TRAFFIC_ARGS+=(--no-traffic)
             echo "is_initial=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Service does not exist yet — creating initial revision without --no-traffic."
+            echo "Service does not exist yet â€” creating initial revision without --no-traffic."
             echo "is_initial=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -196,43 +200,96 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Record current 100% stable revision for rollback
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Record current stable revision for rollback
         id: prev
         run: |
+          CANARY_REV="${{ needs.build-and-canary.outputs.revision_name }}"
           PREV_REV=$(gcloud run services describe "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
-            --format="json" | jq -r '.status.traffic[]? | select(.percent == 100) | .revisionName' | head -n 1)
+            --format="json" | jq -r --arg canary "${CANARY_REV}" '
+              ([.status.traffic[]? | select(.percent == 100 and .revisionName != $canary) | .revisionName]
+               + [.status.traffic[]? | select(.revisionName != $canary) | .revisionName]
+               | .[0]) // ""')
           echo "revision=${PREV_REV}" >> "$GITHUB_OUTPUT"
           echo "Previous stable revision: ${PREV_REV}"
 
-      - name: Shift 10% traffic to canary revision
+      - name: Shift 10% traffic & verify Cloud Monitoring gate
         run: |
-          gcloud run services update-traffic "${SERVICE_NAME}" \
-            --project="${PROJECT_ID}" \
-            --region="${REGION}" \
-            --to-tags="${{ needs.build-and-canary.outputs.tag }}=10"
-          sleep 60
+          TAG="${{ needs.build-and-canary.outputs.tag }}"
+          CANARY_REV="${{ needs.build-and-canary.outputs.revision_name }}"
 
-      - name: Shift 50% traffic to canary revision
+          for attempt in 1 2 3; do
+            if gcloud run services update-traffic "${SERVICE_NAME}" \
+              --project="${PROJECT_ID}" \
+              --region="${REGION}" \
+              --to-tags="${TAG}=10"; then
+              break
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            echo "10% traffic update conflict; retrying in $((attempt * 10))s..."
+            sleep $((attempt * 10))
+          done
+
+          echo "Baking 10% canary for 90s before Cloud Monitoring gate..."
+          sleep 90
+          python3 .github/scripts/canary_gate.py \
+            --project "${PROJECT_ID}" \
+            --service "${SERVICE_NAME}" \
+            --revision "${CANARY_REV}" \
+            --window-seconds 180 \
+            --max-5xx-pct 5.0 \
+            --max-p95-ms 5000.0
+
+      - name: Shift 50% traffic & verify Cloud Monitoring gate
         run: |
-          gcloud run services update-traffic "${SERVICE_NAME}" \
-            --project="${PROJECT_ID}" \
-            --region="${REGION}" \
-            --to-tags="${{ needs.build-and-canary.outputs.tag }}=50"
-          sleep 60
+          TAG="${{ needs.build-and-canary.outputs.tag }}"
+          CANARY_REV="${{ needs.build-and-canary.outputs.revision_name }}"
+
+          for attempt in 1 2 3; do
+            if gcloud run services update-traffic "${SERVICE_NAME}" \
+              --project="${PROJECT_ID}" \
+              --region="${REGION}" \
+              --to-tags="${TAG}=50"; then
+              break
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            echo "50% traffic update conflict; retrying in $((attempt * 10))s..."
+            sleep $((attempt * 10))
+          done
+
+          echo "Baking 50% canary for 90s before Cloud Monitoring gate..."
+          sleep 90
+          python3 .github/scripts/canary_gate.py \
+            --project "${PROJECT_ID}" \
+            --service "${SERVICE_NAME}" \
+            --revision "${CANARY_REV}" \
+            --window-seconds 180 \
+            --max-5xx-pct 5.0 \
+            --max-p95-ms 5000.0
 
       - name: Promote canary revision to 100%
         run: |
-          gcloud run services update-traffic "${SERVICE_NAME}" \
-            --project="${PROJECT_ID}" \
-            --region="${REGION}" \
-            --to-tags="${{ needs.build-and-canary.outputs.tag }}=100"
+          TAG="${{ needs.build-and-canary.outputs.tag }}"
+          for attempt in 1 2 3; do
+            if gcloud run services update-traffic "${SERVICE_NAME}" \
+              --project="${PROJECT_ID}" \
+              --region="${REGION}" \
+              --to-tags="${TAG}=100"; then
+              break
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            echo "100% promotion conflict; retrying in $((attempt * 10))s..."
+            sleep $((attempt * 10))
+          done
 
       - name: Rollback to previous stable revision on failure
         if: failure() && steps.prev.outputs.revision != ''
         run: |
-          echo "Rollout failed — restoring 100% traffic to ${{ steps.prev.outputs.revision }}"
+          echo "Rollout failed â€” restoring 100% traffic to ${{ steps.prev.outputs.revision }}"
           gcloud run services update-traffic "${SERVICE_NAME}" \
             --project="${PROJECT_ID}" \
             --region="${REGION}" \
