@@ -1,4 +1,4 @@
-﻿name: Deploy Quantum Nexus + Sentinel Canary
+name: Deploy Quantum Nexus + Sentinel Canary
 
 on:
   push:
@@ -191,6 +191,9 @@ jobs:
     environment: production
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Authenticate to Google Cloud (WIF)
         uses: google-github-actions/auth@v2
         with:
@@ -199,9 +202,6 @@ jobs:
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
 
       - name: Record current stable revision for rollback
         id: prev
