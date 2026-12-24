@@ -5,10 +5,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      sentinel_ref:
-        description: "sentinel-proxy tag (e.g. 63b7d76) or sha256:... digest"
-        required: true
-        default: "63b7d76"
       promote_100:
         description: "Automatically promote to 100% after smoke checks pass"
         type: boolean
@@ -23,7 +19,6 @@ env:
   REGION: us-central1
   SERVICE_NAME: zerolabz-ai-quantum-nexus
   NEXUS_IMAGE: us-west2-docker.pkg.dev/gen-lang-client-0973854052/zerolabz-apps/zerolabz-ai-quantum-nexus
-  SENTINEL_IMAGE: us-west2-docker.pkg.dev/gen-lang-client-0973854052/zerolabz-apps/sentinel-proxy
 
 concurrency:
   group: deploy-gen-lang-client-0973854052-zerolabz-ai-quantum-nexus
@@ -48,7 +43,6 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           echo "sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "tag=canary-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "sentinel_ref=${{ github.event.inputs.sentinel_ref || '63b7d76' }}" >> "$GITHUB_OUTPUT"
 
       - name: Authenticate to Google Cloud (WIF)
         uses: google-github-actions/auth@v2
@@ -79,25 +73,6 @@ jobs:
           echo "ref=${NEXUS_IMAGE}@${NEXUS_DIGEST}" >> "$GITHUB_OUTPUT"
           echo "Pinned Quantum Nexus: ${NEXUS_IMAGE}@${NEXUS_DIGEST}"
 
-      - name: Resolve Sentinel Proxy SHA digest
-        id: sentinel_image
-        run: |
-          INPUT_REF="${{ steps.meta.outputs.sentinel_ref }}"
-          if [[ "${INPUT_REF}" == sha256:* ]]; then
-            SENTINEL_DIGEST="${INPUT_REF}"
-          else
-            SENTINEL_DIGEST=$(gcloud artifacts docker images describe \
-              "${SENTINEL_IMAGE}:${INPUT_REF}" \
-              --format="value(image_summary.digest)")
-          fi
-
-          if [[ -z "${SENTINEL_DIGEST}" ]]; then
-            echo "Failed to resolve Sentinel Proxy digest for ${INPUT_REF}"
-            exit 1
-          fi
-          echo "ref=${SENTINEL_IMAGE}@${SENTINEL_DIGEST}" >> "$GITHUB_OUTPUT"
-          echo "Pinned Sentinel Proxy: ${SENTINEL_IMAGE}@${SENTINEL_DIGEST}"
-
       - name: Deploy new multi-container revision
         id: deploy
         run: |
@@ -106,12 +81,6 @@ jobs:
             --project="${PROJECT_ID}" \
             --region="${REGION}" >/dev/null 2>&1; then
             TRAFFIC_ARGS+=(--no-traffic)
-            if gcloud run services describe "${SERVICE_NAME}" \
-              --project="${PROJECT_ID}" \
-              --region="${REGION}" \
-              --format="value(spec.template.spec.containers[].name)" | grep -qw "sentinel-proxy"; then
-              TRAFFIC_ARGS+=(--remove-containers=sentinel-proxy)
-            fi
             echo "is_initial=false" >> "$GITHUB_OUTPUT"
           else
             echo "Service does not exist yet — creating initial revision without --no-traffic."
