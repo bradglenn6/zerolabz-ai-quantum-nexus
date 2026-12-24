@@ -26,4 +26,4 @@ COPY --chown=zerolabz:zerolabz server/package.json ./server/package.json
 COPY --chown=zerolabz:zerolabz server/src ./server/src
 WORKDIR /app/server
 USER zerolabz
-EXPOSE 8080
+EXPOSE 8080CMD ["node", "--experimental-strip-types", "src/server.ts"]
