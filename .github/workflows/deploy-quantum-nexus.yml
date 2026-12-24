@@ -106,6 +106,12 @@ jobs:
             --project="${PROJECT_ID}" \
             --region="${REGION}" >/dev/null 2>&1; then
             TRAFFIC_ARGS+=(--no-traffic)
+            if gcloud run services describe "${SERVICE_NAME}" \
+              --project="${PROJECT_ID}" \
+              --region="${REGION}" \
+              --format="value(spec.template.spec.containers[].name)" | grep -qw "sentinel-proxy"; then
+              TRAFFIC_ARGS+=(--remove-containers=sentinel-proxy)
+            fi
             echo "is_initial=false" >> "$GITHUB_OUTPUT"
           else
             echo "Service does not exist yet — creating initial revision without --no-traffic."
