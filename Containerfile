@@ -1,4 +1,4 @@
-﻿FROM docker.io/library/node:24-bookworm-slim AS frontend-builder
+FROM docker.io/library/node:24-bookworm-slim AS frontend-builder
 WORKDIR /app/frontend
 COPY package.json package-lock.json* ./
 RUN npm install
@@ -26,4 +26,5 @@ COPY --chown=zerolabz:zerolabz server/package.json ./server/package.json
 COPY --chown=zerolabz:zerolabz server/src ./server/src
 WORKDIR /app/server
 USER zerolabz
-EXPOSE 8080CMD ["node", "--experimental-strip-types", "src/server.ts"]
+EXPOSE 8080
+CMD ["node", "--experimental-strip-types", "src/server.ts"]
